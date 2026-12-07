@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import html2canvas from 'html2canvas';
 import { formatDate, formatMoney, PAYMENT_METHOD_LABELS, toWhatsAppNumber } from '../lib/format';
-import { invoiceNet, invoicePaid, invoiceDue, invoiceStatus } from '../lib/billing';
+import { invoiceNet, invoicePaid, invoiceDue, invoiceStatus, cardFee, CARD_FEE_RATE } from '../lib/billing';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}fdc-logo-invoice.png`;
 // Warm the cache at app load so the logo is already decoded by the time
@@ -100,6 +100,7 @@ function InvoiceDocument({ invoice, payments }) {
           {payments.map((p) => (
             <div className="inv-doc-patient-meta" key={p.id}>
               {formatDate(p.paid_at)} · {PAYMENT_METHOD_LABELS[p.payment_method] || p.payment_method} · {formatMoney(p.amount)}
+              {p.payment_method === 'card' && ` + ${formatMoney(cardFee(p))} card fee (${(CARD_FEE_RATE * 100).toFixed(1)}%)`}
             </div>
           ))}
         </div>

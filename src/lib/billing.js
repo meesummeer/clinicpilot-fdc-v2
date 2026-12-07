@@ -34,3 +34,31 @@ export function groupPaymentsByInvoice(payments) {
   }
   return map;
 }
+
+// ---- Card fee ----
+// A card payment carries a 1.4% fee ON TOP of the amount that goes toward the
+// invoice: the patient is charged amount + fee, and only `amount` reduces what
+// is due. Like everything else here the fee is derived from the payment row on
+// every read and never stored, so it applies to every card payment, old and
+// new. It is deliberately not part of invoicePaid/invoiceDue, and not part of
+// Billings "Collected" or the Hub, which stay treatment money only.
+// If the bank's rate ever changes, history would recalculate: switch this to a
+// dated schedule before changing the number.
+export const CARD_FEE_RATE = 0.014;
+
+// Whole rupees, rounded per payment (half up), so a list of payments and the
+// total of their fees always agree.
+export function cardFee(payment) {
+  if (payment?.payment_method !== 'card') return 0;
+  const amount = Number(payment.amount) || 0;
+  return amount > 0 ? Math.round(amount * CARD_FEE_RATE + 1e-9) : 0;
+}
+
+// What the patient actually pays on the card for this payment.
+export function paymentCharged(payment) {
+  return (Number(payment?.amount) || 0) + cardFee(payment);
+}
+
+export function totalCardFees(payments) {
+  return payments.reduce((sum, p) => sum + cardFee(p), 0);
+}

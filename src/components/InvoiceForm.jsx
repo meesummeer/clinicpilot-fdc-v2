@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { todayKarachi } from '../lib/format';
 import { PROCEDURE_SUGGESTIONS } from '../lib/procedures';
+import CardFeeHint from './CardFeeHint';
 
 let lineItemSeq = 0;
 function newLine() {
@@ -165,6 +166,7 @@ export default function InvoiceForm({ patientId, profile, onSaved }) {
           <option value="bank_transfer">Bank Transfer</option>
         </select>
       </div>
+      {Number(paidNow) > 0 && <CardFeeHint amount={paidNow} method={method} />}
 
       {multiMode && (
         <div className="invoice-lines">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, fetchAllRows } from '../lib/supabaseClient';
 import { formatDate, formatMoney, currentMonthKarachi, monthRangeKarachi, PAYMENT_METHOD_LABELS } from '../lib/format';
-import { invoiceNet, invoicePaid, invoiceDue, invoiceStatus, groupPaymentsByInvoice } from '../lib/billing';
+import { invoiceNet, invoicePaid, invoiceDue, invoiceStatus, groupPaymentsByInvoice, cardFee, totalCardFees } from '../lib/billing';
 import EditInvoiceModal from '../components/EditInvoiceModal';
 import EditPaymentModal from '../components/EditPaymentModal';
 import PatientPicker from '../components/PatientPicker';
@@ -75,7 +75,8 @@ export default function Billings({ profile }) {
     const totalInvoiced = periodInvoices.reduce((sum, inv) => sum + invoiceNet(inv), 0);
     const totalCollected = periodPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     const totalOutstanding = periodInvoices.reduce((sum, inv) => sum + invoiceDue(inv, paymentsByInvoice), 0);
-    return { totalInvoiced, totalCollected, totalOutstanding };
+    const cardFees = totalCardFees(periodPayments);
+    return { totalInvoiced, totalCollected, totalOutstanding, cardFees };
   }, [periodInvoices, periodPayments, paymentsByInvoice]);
 
   return (
@@ -118,6 +119,10 @@ export default function Billings({ profile }) {
           <div className="kpi-card">
             <span className="kpi-label">Outstanding</span>
             <span className="kpi-value">{loading ? '—' : formatMoney(kpis.totalOutstanding)}</span>
+          </div>
+          <div className="kpi-card" title="1.4% on card payments, charged on top of the invoice amount. Not included in Total Collected.">
+            <span className="kpi-label">Card Fees</span>
+            <span className="kpi-value">{loading ? '—' : formatMoney(kpis.cardFees)}</span>
           </div>
         </div>
       )}
@@ -188,7 +193,7 @@ export default function Billings({ profile }) {
               <thead>
                 <tr>
                   <th>Date</th><th>MR No</th><th>Patient Name</th><th>Procedure</th>
-                  <th>Amount</th><th>Mode</th><th>Invoice Status</th>
+                  <th>Amount</th><th>Card Fee</th><th>Mode</th><th>Invoice Status</th>
                   <th></th>
                   <th></th>
                 </tr>
@@ -204,6 +209,7 @@ export default function Billings({ profile }) {
                       <td>{p.patients?.name || 'Unknown'}</td>
                       <td>{p.invoices?.procedure || '—'}</td>
                       <td>{formatMoney(p.amount)}</td>
+                      <td>{p.payment_method === 'card' ? formatMoney(cardFee(p)) : '—'}</td>
                       <td>{PAYMENT_METHOD_LABELS[p.payment_method] || p.payment_method}</td>
                       <td>{inv ? <span className={`statusBadge status-${status}`}>{status}</span> : '—'}</td>
                       <td>
@@ -220,7 +226,7 @@ export default function Billings({ profile }) {
                   );
                 })}
                 {!loading && periodPayments.length === 0 && (
-                  <tr><td colSpan={9} className="empty-state">No payments in this period.</td></tr>
+                  <tr><td colSpan={10} className="empty-state">No payments in this period.</td></tr>
                 )}
               </tbody>
             </table>

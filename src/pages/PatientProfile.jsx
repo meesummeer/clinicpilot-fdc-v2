@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { formatDate, formatDateTime, formatDuration, formatMoney, formatTime, PAYMENT_METHOD_LABELS } from '../lib/format';
 import { describeVisitsError, stars } from '../lib/visits';
 import { openPortal } from '../lib/portal';
-import { invoiceNet, invoicePaid, invoiceDue, invoiceStatus, groupPaymentsByInvoice } from '../lib/billing';
+import { invoiceNet, invoicePaid, invoiceDue, invoiceStatus, groupPaymentsByInvoice, cardFee } from '../lib/billing';
 import PatientDrawer from '../components/PatientDrawer';
 import PatientIdCard from '../components/PatientIdCard';
 import InvoiceForm from '../components/InvoiceForm';
@@ -200,6 +200,7 @@ export default function PatientProfile({ profile }) {
                           <span>{formatDate(p.paid_at)} · {PAYMENT_METHOD_LABELS[p.payment_method] || p.payment_method}</span>
                           <span className="payment-list-row-end">
                             {formatMoney(p.amount)}
+                            {p.payment_method === 'card' && <span className="card-fee-inline"> + {formatMoney(cardFee(p))} card fee</span>}
                             <button type="button" className="btn btn-dark btn-small" onClick={() => setEditPayment(p)}>
                               Edit
                             </button>

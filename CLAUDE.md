@@ -60,6 +60,13 @@ push explicitly when a change is ready; don't assume it happens for you.
   KPIs (Invoiced / Collected / Outstanding) use different date anchors by
   design (invoice date vs. payment date). They won't match each other for
   a given period — that's correct, not a bug to "fix."
+- **Card fee (1.4%) is derived per payment, never stored.** `cardFee()` in
+  `src/lib/billing.js` computes it from `payment_method === 'card'` on every
+  read (whole rupees, rounded per payment), so old card payments get it too.
+  It is charged on top of the invoice amount, so it is deliberately excluded
+  from `invoicePaid/invoiceDue/invoiceStatus`, Billings "Total Collected" and
+  the Hub; it shows as its own "Card Fees" figure. Don't add a fee column. If
+  the rate ever changes, add a dated schedule first or history will recalculate.
 - **PostgREST caps a response at 1000 rows.** Always fetch patients/
   invoices/payments through `fetchAllRows()` / `fetchAllRowsByIds()` in
   `src/lib/supabaseClient.js`, never a bare `.select()`, or large clinics

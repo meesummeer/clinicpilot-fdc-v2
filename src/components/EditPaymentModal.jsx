@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import CardFeeHint from './CardFeeHint';
 
 function karachiDate(value) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
@@ -51,6 +52,7 @@ export default function EditPaymentModal({ payment, onClose, onSaved }) {
               <option value="bank_transfer">Bank Transfer</option>
             </select>
           </label>
+          <CardFeeHint amount={amount} method={method} />
           <label>
             Date
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
