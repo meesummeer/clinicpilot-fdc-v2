@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, fetchAllRows } from '../lib/supabaseClient';
 import { formatDate, formatMoney, startOfMonthKarachi, todayKarachi, EXPENSE_CATEGORY_LABELS } from '../lib/format';
+import { withCardFeeExpenses } from '../lib/billing';
 import ExpenseForm from '../components/ExpenseForm';
 import EditExpenseModal from '../components/EditExpenseModal';
 
@@ -8,6 +9,7 @@ export default function Expenses({ profile }) {
   const canManage = profile?.role === 'admin' || (profile?.role === 'csr' && profile?.has_expenses_access === true);
 
   const [expenses, setExpenses] = useState([]);
+  const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dateFrom, setDateFrom] = useState(startOfMonthKarachi());
   const [dateTo, setDateTo] = useState(todayKarachi());
@@ -19,17 +21,23 @@ export default function Expenses({ profile }) {
 
   async function load() {
     setLoading(true);
-    const { data, error } = await fetchAllRows(() =>
-      supabase.from('expenses').select('*').order('expense_date', { ascending: false })
-    );
+    const [{ data, error }, { data: pay, error: payErr }] = await Promise.all([
+      fetchAllRows(() => supabase.from('expenses').select('*').order('expense_date', { ascending: false })),
+      fetchAllRows(() => supabase.from('payments').select('id, amount, paid_at, payment_method')),
+    ]);
     if (error) console.error(error);
+    if (payErr) console.error(payErr);
     setExpenses(data || []);
+    setPayments(pay || []);
     setLoading(false);
   }
 
+  // Card fees are an expense the clinic pays the bank. They are derived from the
+  // payments (read-only 'Card Fee' rows), never stored in the expenses table.
+  const allExpenses = useMemo(() => withCardFeeExpenses(expenses, payments), [expenses, payments]);
   const periodExpenses = useMemo(
-    () => expenses.filter((x) => x.expense_date >= dateFrom && x.expense_date <= dateTo),
-    [expenses, dateFrom, dateTo]
+    () => allExpenses.filter((x) => x.expense_date >= dateFrom && x.expense_date <= dateTo),
+    [allExpenses, dateFrom, dateTo]
   );
 
   const totals = useMemo(() => {
@@ -41,6 +49,7 @@ export default function Expenses({ profile }) {
       doctors_share: 0,
       lab: 0,
       material: 0,
+      card_fee: 0,
     };
     let total = 0;
     for (const x of periodExpenses) {
@@ -74,7 +83,7 @@ export default function Expenses({ profile }) {
         </div>
       </div>
 
-      <div className="billing-kpis kpi-grid-4 card">
+      <div className="billing-kpis kpi-grid-3 card">
         <div className="kpi-card">
           <span className="kpi-label">Total</span>
           <span className="kpi-value">{loading ? '—' : formatMoney(totals.total)}</span>
@@ -107,6 +116,10 @@ export default function Expenses({ profile }) {
           <span className="kpi-label">Material</span>
           <span className="kpi-value">{loading ? '—' : formatMoney(totals.material)}</span>
         </div>
+        <div className="kpi-card" title="1.4% bank fee on card payments. Calculated automatically from the payments, so it can't be edited here.">
+          <span className="kpi-label">Card Fees</span>
+          <span className="kpi-value">{loading ? '—' : formatMoney(totals.card_fee)}</span>
+        </div>
       </div>
 
       <div className="card">
@@ -127,9 +140,13 @@ export default function Expenses({ profile }) {
                   <td>{x.description || '—'}</td>
                   <td>{formatMoney(x.amount)}</td>
                   <td>
-                    <button type="button" className="btn btn-secondary btn-small" onClick={() => setEditExpense(x)}>
-                      Edit
-                    </button>
+                    {x.auto ? (
+                      <span className="kpi-note" title="Calculated from card payments. Edit the payment to change it.">Auto</span>
+                    ) : (
+                      <button type="button" className="btn btn-secondary btn-small" onClick={() => setEditExpense(x)}>
+                        Edit
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

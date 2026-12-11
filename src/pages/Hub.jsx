@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList, PieChart, Pie, Legend } from 'recharts';
 import { supabase, fetchAllRows } from '../lib/supabaseClient';
-import { formatDate, formatMoney, startOfMonthKarachi, todayKarachi, lastNMonthsKarachi, monthRangeKarachi } from '../lib/format';
+import { formatDate, formatMoney, startOfMonthKarachi, todayKarachi, lastNMonthsKarachi, monthRangeKarachi, ymdKarachi, EXPENSE_CATEGORY_LABELS } from '../lib/format';
+import { paymentCharged, totalCardFees, withCardFeeExpenses } from '../lib/billing';
 
 export default function Hub({ profile }) {
   const [invoices, setInvoices] = useState([]);
@@ -26,7 +27,7 @@ export default function Hub({ profile }) {
     setLoading(true);
     const [{ data: inv, error: invErr }, { data: pay, error: payErr }, { data: exp, error: expErr }] = await Promise.all([
       fetchAllRows(() => supabase.from('invoices').select('id, procedure, cost, discount, lab_cost, created_at')),
-      fetchAllRows(() => supabase.from('payments').select('id, amount, paid_at')),
+      fetchAllRows(() => supabase.from('payments').select('id, amount, paid_at, payment_method')),
       fetchAllRows(() => supabase.from('expenses').select('*').order('expense_date', { ascending: false })),
     ]);
     if (invErr) console.error(invErr);
@@ -76,24 +77,30 @@ export default function Hub({ profile }) {
   // Every expense in the period — material costs added here land in the
   // same `expenses` table the full Expenses page reads, so this total
   // (and the KPI card below) already reflects them the moment they're added.
+  // Card fees: the patient pays them on top of the invoice amount and the clinic
+  // pays the same amount to the bank. So the fee counts on BOTH sides here — in
+  // Collected (cash actually received, via paymentCharged) and in Expenses (an
+  // auto 'Card Fee' row derived from the payments, never stored). Net P/L is
+  // therefore unchanged by it; only the gross figures are now the real ones.
+  const allExpenses = useMemo(() => withCardFeeExpenses(expenses, payments), [expenses, payments]);
   const periodExpenses = useMemo(
-    () => expenses.filter((x) => x.expense_date >= dateFrom && x.expense_date <= dateTo),
-    [expenses, dateFrom, dateTo]
+    () => allExpenses.filter((x) => x.expense_date >= dateFrom && x.expense_date <= dateTo),
+    [allExpenses, dateFrom, dateTo]
   );
 
   const totals = useMemo(() => {
-    const collected = periodPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const collected = periodPayments.reduce((s, p) => s + paymentCharged(p), 0);
     const spent = periodExpenses.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-    return { collected, spent, net: collected - spent };
+    return { collected, spent, net: collected - spent, cardFees: totalCardFees(periodPayments) };
   }, [periodPayments, periodExpenses]);
 
   // ---- Daily breakdown ----
   const dailyRows = useMemo(() => {
     const byDay = new Map();
     for (const p of periodPayments) {
-      const day = formatYmdKarachi(p.paid_at);
+      const day = ymdKarachi(p.paid_at);
       if (!byDay.has(day)) byDay.set(day, { day, collected: 0, spent: 0 });
-      byDay.get(day).collected += Number(p.amount) || 0;
+      byDay.get(day).collected += paymentCharged(p);
     }
     for (const x of periodExpenses) {
       const day = x.expense_date;
@@ -146,13 +153,13 @@ export default function Hub({ profile }) {
       const [start, end] = monthRangeKarachi(yyyyMm);
       const collected = payments
         .filter((p) => p.paid_at >= start && p.paid_at < end)
-        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      const spent = expenses
+        .reduce((s, p) => s + paymentCharged(p), 0);
+      const spent = allExpenses
         .filter((x) => x.expense_date.slice(0, 7) === yyyyMm)
         .reduce((s, x) => s + (Number(x.amount) || 0), 0);
       return { label, net: collected - spent };
     });
-  }, [payments, expenses]);
+  }, [payments, allExpenses]);
 
   return (
     <section id="hubSection" className="pane active">
@@ -173,10 +180,12 @@ export default function Hub({ profile }) {
         <div className="kpi-card">
           <span className="kpi-label">Collected</span>
           <span className="kpi-value">{loading ? '—' : formatMoney(totals.collected)}</span>
+          {!loading && totals.cardFees > 0 && <span className="kpi-note">incl. {formatMoney(totals.cardFees)} card fees paid by patients</span>}
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Expenses</span>
           <span className="kpi-value">{loading ? '—' : formatMoney(totals.spent)}</span>
+          {!loading && totals.cardFees > 0 && <span className="kpi-note">incl. {formatMoney(totals.cardFees)} card fees paid to the bank</span>}
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Net P/L</span>
@@ -268,7 +277,7 @@ export default function Hub({ profile }) {
               {periodExpenses.map((x) => (
                 <tr key={x.id}>
                   <td>{formatDate(`${x.expense_date}T12:00:00+05:00`)}</td>
-                  <td style={{ textTransform: 'capitalize' }}>{x.category}</td>
+                  <td>{EXPENSE_CATEGORY_LABELS[x.category] || x.category}</td>
                   <td>{x.description || '—'}</td>
                   <td>{formatMoney(x.amount)}</td>
                 </tr>
@@ -320,7 +329,7 @@ export default function Hub({ profile }) {
           </ResponsiveContainer>
         )}
         <p className="hub-chart-caption">
-          Material Cost = General-category expenses (incl. the quick-add below). Expenses = Salary + Utility Bills.
+          Material Cost = General-category expenses (incl. the quick-add below). Expenses = everything else (salary, utilities, card fees…).
         </p>
       </div>
 
@@ -343,9 +352,4 @@ export default function Hub({ profile }) {
       </div>
     </section>
   );
-}
-
-function formatYmdKarachi(isoValue) {
-  const d = new Date(isoValue);
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }

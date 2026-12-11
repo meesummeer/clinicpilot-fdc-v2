@@ -84,6 +84,7 @@ export const EXPENSE_CATEGORY_LABELS = {
   doctors_share: "Doctor's Share",
   lab: 'Lab',
   material: 'Material',
+  card_fee: 'Card Fee', // auto-derived from card payments, never stored (see billing.js)
 };
 
 // Normalizes a Pakistani phone number into the digits-only international
@@ -102,6 +103,11 @@ export function toWhatsAppNumber(phone) {
 // 'YYYY-MM-DD' for "today" in Asia/Karachi, regardless of the viewer's machine.
 export function todayKarachi() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: KHI_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+// 'YYYY-MM-DD' of any timestamp, as the calendar day it falls on in Asia/Karachi.
+export function ymdKarachi(isoValue) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: KHI_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(isoValue));
 }
 
 // 'YYYY-MM-DD' for the first day of the current month, in Asia/Karachi.

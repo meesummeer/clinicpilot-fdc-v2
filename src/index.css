@@ -1698,8 +1698,15 @@ body {
 }
 
 /* ----- Hub / Expenses ----- */
-.kpi-grid-4 {
-  grid-template-columns: repeat(4, 1fr);
+.kpi-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.kpi-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 .hub-chart-card {
