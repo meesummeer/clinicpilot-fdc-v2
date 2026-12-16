@@ -2183,24 +2183,3 @@ body {
   font-size: 0.8125rem;
   color: var(--muted);
 }
-
-/* ----- Card fee ----- */
-.card-fee-hint {
-  margin: 4px 0 0;
-  padding: 8px 10px;
-  border-radius: var(--radius);
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-}
-
-.modal-content--payment-record .card-fee-hint {
-  margin: -6px 0 0;
-}
-
-.card-fee-inline {
-  color: var(--muted);
-  font-size: 0.8125rem;
-}

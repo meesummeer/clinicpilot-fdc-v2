@@ -38,13 +38,12 @@ export function groupPaymentsByInvoice(payments) {
 }
 
 // ---- Card fee ----
-// A card payment carries a 1.4% fee ON TOP of the amount that goes toward the
-// invoice: the patient is charged amount + fee, and only `amount` reduces what
-// is due. Like everything else here the fee is derived from the payment row on
-// every read and never stored, so it applies to every card payment, old and
-// new. It is deliberately not part of invoicePaid/invoiceDue, and not part of
-// Billings "Total Collected", which stays treatment money only. The Hub counts
-// the fee on both sides instead (see cardFeeExpenseRows below).
+// Every card payment costs the CLINIC 1.4%, paid to the bank out of its own
+// pocket. The patient is never charged it: they pay the invoice amount and
+// nothing more, so the fee doesn't touch what is paid/due. It is purely an
+// expense (see cardFeeExpenseRows below), never income. Like everything else
+// here it is derived from the payment row on every read and never stored, so
+// it applies to every card payment, old and new.
 // If the bank's rate ever changes, history would recalculate: switch this to a
 // dated schedule before changing the number.
 export const CARD_FEE_RATE = 0.014;
@@ -57,21 +56,16 @@ export function cardFee(payment) {
   return amount > 0 ? Math.round(amount * CARD_FEE_RATE + 1e-9) : 0;
 }
 
-// What the patient actually pays on the card for this payment.
-export function paymentCharged(payment) {
-  return (Number(payment?.amount) || 0) + cardFee(payment);
-}
-
 export function totalCardFees(payments) {
   return payments.reduce((sum, p) => sum + cardFee(p), 0);
 }
 
 // ---- Card fee as an expense ----
-// The clinic pays the bank the same fee the patient is charged, so every card
-// payment also produces an expense. Like the fee itself it is derived on every
-// read and NEVER inserted into `expenses`: one read-only row per Karachi day
-// (category 'card_fee', auto: true), so editing or deleting a payment, or
-// changing its method, moves the expense with it and nothing can go stale.
+// Every card payment produces an expense for the clinic. Like the fee itself it
+// is derived on every read and NEVER inserted into `expenses`: one read-only
+// row per Karachi day (category 'card_fee', auto: true), so editing or deleting
+// a payment, or changing its method, moves the expense with it and nothing can
+// go stale.
 export function cardFeeExpenseRows(payments) {
   const byDay = new Map();
   for (const p of payments) {

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { formatMoney } from '../lib/format';
-import CardFeeHint from './CardFeeHint';
 
 function todayKarachi() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -55,7 +54,6 @@ export default function PaymentModal({ invoice, patientId, due, profile, onClose
               <option value="bank_transfer">Bank Transfer</option>
             </select>
           </label>
-          <CardFeeHint amount={amount} method={method} />
           <label>
             Date
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />

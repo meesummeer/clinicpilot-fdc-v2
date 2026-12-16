@@ -120,7 +120,7 @@ export default function Billings({ profile }) {
             <span className="kpi-label">Outstanding</span>
             <span className="kpi-value">{loading ? '—' : formatMoney(kpis.totalOutstanding)}</span>
           </div>
-          <div className="kpi-card" title="1.4% on card payments, charged on top of the invoice amount. Not included in Total Collected.">
+          <div className="kpi-card" title="1.4% the clinic pays the bank on card payments. An expense, not charged to patients and not deducted from Total Collected.">
             <span className="kpi-label">Card Fees</span>
             <span className="kpi-value">{loading ? '—' : formatMoney(kpis.cardFees)}</span>
           </div>

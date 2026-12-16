@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList, PieChart, Pie, Legend } from 'recharts';
 import { supabase, fetchAllRows } from '../lib/supabaseClient';
 import { formatDate, formatMoney, startOfMonthKarachi, todayKarachi, lastNMonthsKarachi, monthRangeKarachi, ymdKarachi, EXPENSE_CATEGORY_LABELS } from '../lib/format';
-import { paymentCharged, totalCardFees, withCardFeeExpenses } from '../lib/billing';
+import { totalCardFees, withCardFeeExpenses } from '../lib/billing';
 
 export default function Hub({ profile }) {
   const [invoices, setInvoices] = useState([]);
@@ -77,11 +77,10 @@ export default function Hub({ profile }) {
   // Every expense in the period — material costs added here land in the
   // same `expenses` table the full Expenses page reads, so this total
   // (and the KPI card below) already reflects them the moment they're added.
-  // Card fees: the patient pays them on top of the invoice amount and the clinic
-  // pays the same amount to the bank. So the fee counts on BOTH sides here — in
-  // Collected (cash actually received, via paymentCharged) and in Expenses (an
-  // auto 'Card Fee' row derived from the payments, never stored). Net P/L is
-  // therefore unchanged by it; only the gross figures are now the real ones.
+  // Card fees are an expense: the clinic pays the bank 1.4% on every card payment
+  // and does not charge it to the patient. They come in as auto 'Card Fee' rows
+  // derived from the payments (never stored), so Net P/L reflects them and
+  // Collected stays exactly what patients paid.
   const allExpenses = useMemo(() => withCardFeeExpenses(expenses, payments), [expenses, payments]);
   const periodExpenses = useMemo(
     () => allExpenses.filter((x) => x.expense_date >= dateFrom && x.expense_date <= dateTo),
@@ -89,7 +88,7 @@ export default function Hub({ profile }) {
   );
 
   const totals = useMemo(() => {
-    const collected = periodPayments.reduce((s, p) => s + paymentCharged(p), 0);
+    const collected = periodPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const spent = periodExpenses.reduce((s, x) => s + (Number(x.amount) || 0), 0);
     return { collected, spent, net: collected - spent, cardFees: totalCardFees(periodPayments) };
   }, [periodPayments, periodExpenses]);
@@ -100,7 +99,7 @@ export default function Hub({ profile }) {
     for (const p of periodPayments) {
       const day = ymdKarachi(p.paid_at);
       if (!byDay.has(day)) byDay.set(day, { day, collected: 0, spent: 0 });
-      byDay.get(day).collected += paymentCharged(p);
+      byDay.get(day).collected += Number(p.amount) || 0;
     }
     for (const x of periodExpenses) {
       const day = x.expense_date;
@@ -153,7 +152,7 @@ export default function Hub({ profile }) {
       const [start, end] = monthRangeKarachi(yyyyMm);
       const collected = payments
         .filter((p) => p.paid_at >= start && p.paid_at < end)
-        .reduce((s, p) => s + paymentCharged(p), 0);
+        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
       const spent = allExpenses
         .filter((x) => x.expense_date.slice(0, 7) === yyyyMm)
         .reduce((s, x) => s + (Number(x.amount) || 0), 0);
@@ -180,12 +179,11 @@ export default function Hub({ profile }) {
         <div className="kpi-card">
           <span className="kpi-label">Collected</span>
           <span className="kpi-value">{loading ? '—' : formatMoney(totals.collected)}</span>
-          {!loading && totals.cardFees > 0 && <span className="kpi-note">incl. {formatMoney(totals.cardFees)} card fees paid by patients</span>}
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Expenses</span>
           <span className="kpi-value">{loading ? '—' : formatMoney(totals.spent)}</span>
-          {!loading && totals.cardFees > 0 && <span className="kpi-note">incl. {formatMoney(totals.cardFees)} card fees paid to the bank</span>}
+          {!loading && totals.cardFees > 0 && <span className="kpi-note">incl. {formatMoney(totals.cardFees)} card fees the clinic paid</span>}
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Net P/L</span>
